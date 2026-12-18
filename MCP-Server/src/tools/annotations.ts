@@ -27,6 +27,8 @@ export const READONLY_PREFIXES: string[] = [
     "scan_",
     "debug_",
     "zoom_",
+    // pick_points / pick_elements：只等使用者點選並回傳座標或元件資訊，不開 Transaction、不改選取集
+    "pick_",
 ];
 
 /** 寫入類工具的名稱前綴（readOnlyHint=false, destructiveHint=false） */
@@ -74,6 +76,11 @@ export const DESTRUCTIVE_NAMES: Set<string> = new Set([
     // 會從 MEP 尺寸目錄移除項目。雖然預設 dryRun、會擋下模型仍在使用的尺寸、
     // 且偵測到誤刪會自動復原，但「移除」本身仍應對 host 誠實標示，讓它有機會加確認關卡。
     "curate_mep_sizes",
+    // 名稱讀起來像檢核／產生說明，但 handler 會提交 Transaction 並刪除不一定由它們自己建立的元素：
+    // audit_room_egress 刪除既有 PathOfTravel、附近的 Dimension／詳圖線並重建明細表；
+    // generate_egress_sheet_note 刪除圖紙上含特定關鍵字的既有 TextNote。
+    "audit_room_egress",
+    "generate_egress_sheet_note",
 ]);
 
 type ClassificationHints = Pick<ToolAnnotations, "readOnlyHint" | "destructiveHint"> & {
@@ -104,6 +111,11 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     import_excel_to_drafting_views: { readOnlyHint: false, destructiveHint: true },
     // 讀模型、寫系統暫存圖檔（預設用完即刪），不異動 Revit 模型 → 同 export_* 歸類為唯讀
     capture_view_image: { readOnlyHint: true, destructiveHint: false },
+    // 讀模型與原始 CAD 檔、寫外部 issues.csv／input.json，沒有 Transaction → 同 export_* 歸類為唯讀。
+    // audit_ 不是唯讀前綴，不覆寫的話會落到預設的寫入型
+    audit_dwg_import: { readOnlyHint: true, destructiveHint: false },
+    // 讀連結 CAD 的原始檔、寫外部尺寸表 CSV，沒有 Transaction → 同其他 export_* 歸類為唯讀
+    export_dwg_size_table: { readOnlyHint: true, destructiveHint: false },
 
     // ── issue #137：前綴規則（analyze_ / check_ / get_）判為唯讀，但這些工具的 C# handler
     //    在「預設參數」下就會開 Transaction 並 Commit。前綴本身仍由其他約 80 支工具倚賴，
@@ -137,6 +149,9 @@ export const OVERRIDE: Record<string, ClassificationHints> = {
     set_link_display_settings: { readOnlyHint: false, destructiveHint: false },
 
     diagnose_curtain_wall_elevation_dimensions: { readOnlyHint: false, destructiveHint: false },
+
+    // rfa_ 前綴蓋掉了 get_ 動詞，前綴規則會誤判為寫入；它只讀取族群文件。
+    rfa_get_document_info: { readOnlyHint: true, destructiveHint: false },
     // 檢討 / 影像工具會建立「AI檢討_*」3D 視圖，並可選擇放置標記或上色 → 屬寫入型（非破壞性）
     check_beam_clear_height: { readOnlyHint: false, destructiveHint: false },
     check_mep_spacing: { readOnlyHint: false, destructiveHint: false },

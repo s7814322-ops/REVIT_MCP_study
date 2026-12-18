@@ -55,6 +55,28 @@ def _read_doc(filepath):
         except Exception as e:
             return "error", str(e)
 
+def _room_entities(entities, inherited_layer="0"):
+    """Explode only INSERTs, keeping effective layer-0 inheritance and WCS text."""
+    for entity in entities:
+        layer = entity.dxf.layer
+        effective = inherited_layer if layer == "0" else layer
+        if entity.dxftype() == "INSERT":
+            # Clipped/hidden room notes must never become placement instructions.
+            from ezdxf.xclip import XClip
+            clip = XClip(entity)
+            if clip.has_clipping_path and clip.is_clipping_enabled:
+                raise ValueError("Clipped CAD blocks are unsupported for room text; provide unclipped room notes.")
+            inserts = entity.multi_insert() if entity.mcount > 1 else [entity]
+            for insert in inserts:
+                yield from _room_entities(insert.attribs, effective)
+                yield from _room_entities(insert.virtual_entities(), effective)
+        elif entity.dxftype() in ("TEXT", "MTEXT", "ATTRIB"):
+            if layer != effective:
+                entity = entity.copy()
+                entity.dxf.layer = effective
+            yield entity
+
+
 def main():
     if len(sys.argv) < 3:
         print(json.dumps({"error": "參數錯誤，需要 filepath 與 target_layer"}))
@@ -62,6 +84,24 @@ def main():
 
     filepath = sys.argv[1]
     target_layer = sys.argv[2]
+
+    # 選填：尺寸表 CSV 與構件類別。給了就只留編號文字，並附上查表尺寸
+    size_rows, kind = None, None
+    if len(sys.argv) > 4 or (len(sys.argv) == 4 and sys.argv[3].lower().endswith(".csv")):
+        kind = sys.argv[4] if len(sys.argv) > 4 else None
+        if kind not in ("column", "beam"):
+            print(json.dumps({"error": "給了尺寸表 CSV 時，第 4 個參數要是 column 或 beam"}))
+            sys.exit(1)
+        try:
+            import size_table_worker as size_table
+        except ImportError as e:
+            print(json.dumps({"error": "找不到 size_table_worker.py（要和 ezdxf_worker.py 放在同一資料夾）：%s" % e}))
+            sys.exit(1)
+        try:
+            size_rows = size_table.load_csv(sys.argv[3])
+        except (ValueError, OSError) as e:
+            print(json.dumps({"error": "尺寸表 CSV 讀取失敗：%s" % e}))
+            sys.exit(1)
 
     if not os.path.exists(filepath):
         print(json.dumps({"error": f"找不到檔案: {filepath}"}))
@@ -94,10 +134,17 @@ def main():
     results = []
     try:
         msp = doc.modelspace()
-        for entity in msp.query("TEXT MTEXT"):
+        room_text = "--room-text" in sys.argv[3:]
+        if room_text:
+            entities = _room_entities(msp)
+        else:
+            entities = msp.query("TEXT MTEXT")
+        for entity in entities:
+            if entity.dxftype() not in ("TEXT", "MTEXT", "ATTRIB"):
+                continue
             if entity.dxf.layer != target_layer:
                 continue
-            if entity.dxftype() == "TEXT":
+            if entity.dxftype() in ("TEXT", "ATTRIB"):
                 align = entity.dxf.get("halign", 0)
                 pt = entity.dxf.align_point if (align != 0 and entity.dxf.hasattr("align_point")) else entity.dxf.insert
                 text_content = entity.dxf.text
@@ -105,7 +152,7 @@ def main():
                 height = entity.dxf.get("height", 0.0)
             else:  # MTEXT
                 pt = entity.dxf.insert
-                text_content = entity.text
+                text_content = entity.plain_text() if room_text else entity.text
                 rotation = entity.dxf.get("rotation", 0.0)
                 height = entity.dxf.get("char_height", 0.0)
 
@@ -121,7 +168,7 @@ def main():
 
         # Optional control-line layer used to validate elevation text placement.
         control_lines = []
-        if len(sys.argv) > 3:
+        if size_rows is None and len(sys.argv) > 3 and sys.argv[3] != "--room-text":
             from ezdxf.disassemble import recursive_decompose
             for entity in recursive_decompose(msp):
                 if entity.dxf.layer != sys.argv[3]:
@@ -133,12 +180,28 @@ def main():
                         if part.dxftype() == "LINE":
                             control_lines.append([list(part.dxf.start), list(part.dxf.end)])
 
+        if size_rows is None:
+            print(json.dumps({
+                "success": True,
+                "insunits": insunits,
+                "insunits_to_mm": insunits_to_mm,
+                **({"control_lines": control_lines} if len(sys.argv) > 3 else {}), "data": results
+            }))
+            return
+
+        kept, ignored = size_table.filter_labels(results)
+        for lb in kept:
+            hit = size_table.lookup_csv(size_rows, lb["text"], kind)
+            lb["code"] = lb["text"]
+            lb["size"] = None if hit is None else {
+                "w": hit["w"], "d": hit["d"], "source": hit["source"], "line": hit["line"]}
         print(json.dumps({
             "success": True,
             "control_lines": control_lines,
             "insunits": insunits,
             "insunits_to_mm": insunits_to_mm,
-            "data": results
+            "data": kept,
+            "ignored": ignored
         }))
 
     except Exception as e:

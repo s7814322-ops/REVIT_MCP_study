@@ -21,6 +21,21 @@ namespace RevitMCP.Core
         /// </summary>
         private object MoveElement(JObject parameters)
         {
+            if (parameters["rebuildRetainingToTerrain"] is JObject retaining)
+            {
+                if (parameters["elementId"] != null || parameters["alignToTerrain"]?.Value<bool>() == true ||
+                    parameters["centerBeamTags"]?.Value<bool>() == true || parameters["avoidBeamTagOverlap"]?.Value<bool>() == true ||
+                    parameters["avoidDoorTagOverlap"]?.Value<bool>() == true)
+                    throw new ArgumentException("Choose one move operation.");
+                return RebuildRetainingToTerrain(parameters, retaining);
+            }
+            if (parameters["alignToTerrain"]?.Value<bool>() == true)
+            {
+                if (parameters["elementId"] != null || parameters["centerBeamTags"]?.Value<bool>() == true ||
+                    parameters["avoidBeamTagOverlap"]?.Value<bool>() == true || parameters["avoidDoorTagOverlap"]?.Value<bool>() == true)
+                    throw new ArgumentException("Choose one move operation.");
+                return AlignInstancesToTerrain(parameters);
+            }
             if (parameters["avoidDoorTagOverlap"]?.Value<bool>() == true)
             {
                 if (parameters["avoidBeamTagOverlap"]?.Value<bool>() == true || parameters["centerBeamTags"]?.Value<bool>() == true || parameters["elementId"] != null)

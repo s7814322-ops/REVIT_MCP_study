@@ -44,7 +44,9 @@ export const dwgBeamTools: Tool[] = [
             "可用 textLayerNames 合併大小梁文字圖層，並以 scheduleRules 指定個別梁號尺寸與角色；\n" +
             "每批處理一個線條圖層；自訂尺寸表模式需要預覽 token 且跳過既有梁重疊。\n" +
             "使用 beamRole 參數標示目前處理的批次。numericSchedule 模式依大小寫敏感的數字梁號規則選既有尺寸類型；預設唯讀，需 apply=true 且 dryRun=false 才建立。" +
-            "elevationSteel 模式讀立面CAD水平梁頂線，梁心投影至centerGridName軸網；讀textLayerNameX鋼梁號，依steelRules完整尺寸配型/新建型，並寫約束及文字群組編號。先預覽token才寫入；斜線及歧義跳過。BOX板厚用牆標稱厚度。",
+            "elevationSteel 模式讀立面CAD水平梁頂線，梁心投影至centerGridName軸網；讀textLayerNameX鋼梁號，依steelRules完整尺寸配型/新建型，並寫約束及文字群組編號。先預覽token才寫入；斜線及歧義跳過。BOX板厚用牆標稱厚度。" +
+"給 sizeTableCsv 時為「尺寸表模式」：樑寬深照人審過的尺寸表 CSV（先用 export_dwg_size_table 匯出），" +
+            "樑號寫進實例參數「梁號」（不存在時自動建立），並回報查表未命中、編號不確定、表圖不一致、無標籤清單。",
         inputSchema: {
             type: "object",
             properties: {
@@ -121,6 +123,14 @@ export const dwgBeamTools: Tool[] = [
                     description:
                         "（選填）標示此批次處理的樑角色，例如「大樑」、「次樑」、「地樑」。" +
                         "除回報顯示外，也用於設定樑的結構用途：大樑／地樑→大樑(Girder)、次樑→格柵樑(Joist)。",
+                },
+                sizeTableCsv: {
+                    type: "string",
+                    description:
+                        "（選填）尺寸表 CSV 完整路徑（export_dwg_size_table 匯出、人審過的那份）。" +
+                        "給了就進尺寸表模式：不可同時給 typeName，須給 textLayerNameX 或 textLayerNameY；" +
+                        "型別寬深照表（表寬與雙線寬差 >6 mm 列 tableDrawingMismatch），" +
+                        "查不到或沒有標籤的樑以雙線寬＋族群預設深建立並列清單；樑號寫進「梁號」參數。",
                 },
             },
             required: ["layerName", "familyName"],

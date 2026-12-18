@@ -150,6 +150,7 @@ namespace RevitMCP.Core
         private sealed class ConstraintFailures : IFailuresPreprocessor
         {
             private readonly HashSet<string> _existing;
+            public readonly List<string> Rejected = new List<string>();
             public ConstraintFailures(Document d) { _existing = new HashSet<string>(d.GetWarnings().Select(w => w.GetDescriptionText())); }
             public FailureProcessingResult PreprocessFailures(FailuresAccessor accessor)
             {
@@ -157,7 +158,11 @@ namespace RevitMCP.Core
                 {
                     // Do not silently accept newly broken constraints or remove constraints to obtain a passing flex.
                     if (failure.GetSeverity() != FailureSeverity.Warning || !_existing.Contains(failure.GetDescriptionText()))
+                    {
+                        Rejected.Add(failure.GetSeverity() + ": " + failure.GetDescriptionText() +
+                            " [elements=" + string.Join(",", failure.GetFailingElementIds().Select(id => id.GetIdValue())) + "]");
                         return FailureProcessingResult.ProceedWithRollBack;
+                    }
                     accessor.DeleteWarning(failure);
                 }
                 return FailureProcessingResult.Continue;
@@ -189,7 +194,8 @@ namespace RevitMCP.Core
             {
                 if (op.Value<bool?>("create") != true) throw new ArgumentException("Family parameter missing: " + name);
                 p = fm.AddParameter(name, GroupTypeId.Geometry,
-                    op.Value<string>("dataType") == "yesNo" ? SpecTypeId.Boolean.YesNo : SpecTypeId.Length,
+                    op.Value<string>("dataType") == "yesNo" ? SpecTypeId.Boolean.YesNo :
+                    op.Value<string>("dataType") == "integer" ? SpecTypeId.Int.Integer : SpecTypeId.Length,
                     op.Value<bool?>("instance") ?? false);
             }
             return p;
@@ -201,6 +207,11 @@ namespace RevitMCP.Core
             if (op.ContainsKey("formula")) fm.SetFormula(p, op.Value<string>("formula"));
             if (op["valueMm"] != null) fm.Set(p, op.Value<double>("valueMm") / 304.8);
             if (op["valueBool"] != null) fm.Set(p, op.Value<bool>("valueBool") ? 1 : 0);
+            if (op["valueInteger"] != null)
+            {
+                if (p.Definition.GetDataType() != SpecTypeId.Int.Integer) throw new ArgumentException("valueInteger requires an integer parameter.");
+                fm.Set(p, op.Value<int>("valueInteger"));
+            }
         }
         private static object ApplyConstraintStep(Document d, JObject step)
         {
@@ -210,7 +221,8 @@ namespace RevitMCP.Core
             using (var tx = new Transaction(d, "Repair family width constraints"))
             {
                 tx.Start();
-                tx.SetFailureHandlingOptions(tx.GetFailureHandlingOptions().SetFailuresPreprocessor(new ConstraintFailures(d)).SetClearAfterRollback(true));
+                var failures = new ConstraintFailures(d);
+                tx.SetFailureHandlingOptions(tx.GetFailureHandlingOptions().SetFailuresPreprocessor(failures).SetClearAfterRollback(true));
                 string typeName = step.Value<string>("typeName");
                 if (typeName != null)
                 {
@@ -263,6 +275,15 @@ namespace RevitMCP.Core
                                 throw new ArgumentException("Only family geometry/reference elements may move.");
                             ElementTransformUtils.MoveElement(d, move.Id, ConstraintPoint(op["offsetMm"]));
                             break;
+                        case "cadEscalatorHandrails":
+                            created.Add(RepairCadEscalatorHandrails(d, op));
+                            break;
+                        case "parametricLouverWindow":
+                            created.Add(RepairParametricLouverWindow(d));
+                            break;
+                        case "louverInsectScreen":
+                            created.Add(AddLouverInsectScreen(d));
+                            break;
                         case "curve":
                             var ce = ConstraintElement(d, op["elementId"]) as ModelCurve ?? throw new ArgumentException("ModelCurve required.");
                             if (!(ce.GeometryCurve is Line)) throw new ArgumentException("Only straight sketch/reference lines supported.");
@@ -277,7 +298,7 @@ namespace RevitMCP.Core
                     d.Regenerate();
                     count++;
                 }
-                if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Constraint repair rolled back.");
+                if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Constraint repair rolled back. " + string.Join("; ", failures.Rejected));
             }
             var tests = step["flexCases"] is JArray cases ? RunConstraintFlexCases(d, cases) : new List<object>();
             return new { Family = d.Title, Actions = count, Created = created, FlexTests = tests };
@@ -303,6 +324,8 @@ namespace RevitMCP.Core
                     d.Regenerate();
                     if (tx.Commit() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Flex failed Revit constraint validation and rolled back.");
+                    object cadRails = d.FamilyManager.get_Parameter("CAD扶手_過渡角") == null ? null : VerifyCadEscalatorRails(d);
+                    object louverWindow = d.FamilyManager.get_Parameter("中間窗格數") == null ? null : VerifyParametricLouverWindow(d);
                     var bounds = ConstraintSolidBounds(d);
                     if (bounds.Count == 0) throw new InvalidOperationException("Flex produced no solid geometry.");
                     double minX = bounds.Min(b => b.Min[0]), maxX = bounds.Max(b => b.Max[0]);
@@ -329,7 +352,7 @@ namespace RevitMCP.Core
                     }
                     var warnings = d.GetWarnings().Select(w => w.GetDescriptionText()).ToArray();
                     results.Add(new { Name = test.Value<string>("name"), WidthMm = maxX - minX, HeightMm = maxZ - minZ,
-                        SolidElements = bounds.Count, Bounds = bounds, Warnings = warnings });
+                        SolidElements = bounds.Count, Bounds = bounds, Warnings = warnings, CadHandrailVerification = cadRails, LouverWindowVerification = louverWindow });
                 }
                 group.RollBack();
                 }
@@ -396,6 +419,9 @@ namespace RevitMCP.Core
                         References = Enum.GetValues(typeof(FamilyInstanceReferenceType)).Cast<FamilyInstanceReferenceType>().Where(k => k != FamilyInstanceReferenceType.NotAReference)
                             .SelectMany(k => fi.GetReferences(k).Select(r => new { Kind = k.ToString(), Stable = Stable(d, r) })).ToArray() });
                     else if (e is GenericForm form) elements.Add(new { Id = id, Class = e.GetType().Name, form.IsSolid,
+                        Subcategory = form.Subcategory?.Name,
+                        Material = form.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)?.AsValueString(),
+                        MaterialAssociation = form.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM) is Parameter materialParameter ? ConstraintAssociation(d, materialParameter) : null,
                         SketchId = form is Extrusion extrusion ? extrusion.Sketch.Id.GetIdValue() : form is Sweep sweep ? sweep.PathSketch?.Id.GetIdValue() : null });
                     else if (e is Sketch sketch) elements.Add(new { Id = id, Class = "Sketch", OwnerId = sketch.OwnerId.GetIdValue(),
                         Curves = sketch.GetAllElements().Select(x => x.GetIdValue()).ToArray() });

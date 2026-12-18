@@ -178,6 +178,20 @@ export const mepTools: Tool[] = [
         inputSchema: {
             type: "object",
             properties: {
+                familyPreviews: {
+                    type: "object", description: "Export actual per-type Revit render meshes for explicitly selected local library family IDs. Uses physical source copies and separate temporary project documents; never edits source RFAs or the active project. Writes only library preview assets/indexes. Old families are upgraded in isolated copies. apply=true/dryRun=false required; per-type failures reported.",
+                    properties: { libraryRoot: { type: "string" }, familyIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 10 } },
+                    required: ["libraryRoot", "familyIds"], additionalProperties: false,
+                },
+                doubleEscalator: {
+                    type: "object", description: "Create a separate native parametric double escalator RFA, never changing the source RFA or active project. Length/rise govern the incline; two side-by-side lanes, native treads, landing plates, balustrades and handrails. Requires apply=true and dryRun=false to save; validates flex and reopened geometry before publication.",
+                    properties: {
+                        templatePath: { type: "string" }, sourcePath: { type: "string" },
+                        fileName: { type: "string" }, lengthMm: { type: "number", default: 12625.41 },
+                        riseMm: { type: "number", default: 5550 }, laneWidthMm: { type: "number", default: 1550 },
+                        lowerLandingMm: { type: "number", default: 2295 }, upperLandingMm: { type: "number", default: 2547 },
+                    }, required: ["templatePath", "sourcePath", "fileName"], additionalProperties: false,
+                },
                 replaceGreenFence: {
                     type: "object", description: "Batch replace explicit selected fence IDs along measured collinear runs with tight-joint green-fence modules. Preserve explicit gate IDs/transforms; preview/project token required for apply. Duplicate width/height types, never edit existing types. Selected nested warning lights follow source deletion. Single reversible transaction group with post-commit gate/placement verification.",
                     properties: {
@@ -207,10 +221,11 @@ export const mepTools: Tool[] = [
                                     typeName: { type: "string" },
                                     actions: { type: "array", items: {
                                         type: "object", properties: {
-                                            kind: { type: "string", enum: ["parameter", "associate", "dimension", "align", "plane", "move", "curve", "removeDimension", "compactSiteGateParameters"] },
+                                            kind: { type: "string", enum: ["parameter", "associate", "dimension", "align", "plane", "move", "curve", "removeDimension", "compactSiteGateParameters", "cadEscalatorHandrails", "parametricLouverWindow", "louverInsectScreen"] },
+                                            cadStationsMm: { type: "array", minItems: 4, maxItems: 4, items: { type: "number" }, description: "cadEscalatorHandrails: CAD下端圓心、下圓弧轉折圓心、上圓弧轉折圓心、上端圓心之X座標(mm)。僅供原76實體Abby雙梯，替換扶手及護板20實體，保留56個主體／踏階；端R450、轉折R900、帶厚15，與既有總長／高差／單梯寬度連動。" },
                                             parameter: { type: "string" }, create: { type: "boolean" }, instance: { type: "boolean" },
-                                            dataType: { type: "string", enum: ["length", "yesNo"] },
-                                            formula: { type: ["string", "null"] }, valueMm: { type: "number" }, valueBool: { type: "boolean" },
+                                            dataType: { type: "string", enum: ["length", "yesNo", "integer"] },
+                                            formula: { type: ["string", "null"] }, valueMm: { type: "number" }, valueBool: { type: "boolean" }, valueInteger: { type: "integer" },
                                             elementId: { type: "integer" }, elementParameter: { type: "string" }, viewId: { type: "integer" },
                                             references: { type: "array", description: "Two stable-reference strings or objects {elementId,kind,end}. kind=end for curve endpoint; FamilyInstanceReferenceType names for instance; reference planes need only elementId.", items: { type: ["string", "object"] } },
                                             first: { type: ["string", "object"] }, second: { type: ["string", "object"] },
@@ -228,7 +243,7 @@ export const mepTools: Tool[] = [
                             type: "object", properties: {
                                 name: { type: "string" },
                                 parameters: { type: "array", items: { type: "object", properties: {
-                                    parameter: { type: "string" }, valueMm: { type: "number" }, valueBool: { type: "boolean" },
+                                    parameter: { type: "string" }, valueMm: { type: "number" }, valueBool: { type: "boolean" }, valueInteger: { type: "integer" },
                                 }, required: ["parameter"], additionalProperties: false } },
                                 expectedWidthMm: { type: "number", exclusiveMinimum: 0 }, expectedHeightMm: { type: "number", exclusiveMinimum: 0 },
                                 toleranceMm: { type: "number", exclusiveMinimum: 0, maximum: 2, default: 0.5 },

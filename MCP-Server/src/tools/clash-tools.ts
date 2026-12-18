@@ -46,7 +46,7 @@ export const clashTools: Tool[] = [
     },
     {
         name: "get_element_geometry",
-        description: "抽取元素的幾何資訊，支援主模型或連結模型元素。geometryType 可選 centerline（中心線）、boundingbox（範圍盒）、solid（實體統計）、all（全部）。連結模型的座標會套用 Transform。",
+        description: "抽取元素幾何，支援主模型或連結模型。geometryType 可選 centerline、boundingbox、solid、all。floorprojection 以主模型天花板實際頂面外框及開孔向上與整個主模型的樓板求實體交集，包含視圖隱藏樓板；回傳所有上方樓層的交集高程與計算失敗項目，不修改模型。連結模型的座標會套用 Transform。",
         inputSchema: {
             type: "object",
             properties: {
@@ -54,7 +54,7 @@ export const clashTools: Tool[] = [
                 linkInstanceId: { type: "number", description: "若為連結模型元素，需提供連結實體 ID（選填）" },
                 geometryType: {
                     type: "string",
-                    description: "幾何類型：centerline / boundingbox / solid / all",
+                    description: "幾何類型：centerline / boundingbox / solid / all。floorprojection 為天花板專用唯讀模式，以實際頂面外框及開孔向上與整個主模型的樓板實體求交，包含視圖隱藏的樓板。回傳所有上方樓層的交集高程、元素 ID 與計算失敗項目，須依結果確認所需樓層後再上色；不修改模型。",
                     default: "centerline",
                 },
                 applyTransform: { type: "boolean", description: "是否套用連結模型 Transform", default: true },

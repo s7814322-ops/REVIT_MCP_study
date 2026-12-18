@@ -26,15 +26,54 @@ export const wallTools: Tool[] = [
     },
     {
         name: "create_floor",
-        description: "在 Revit 中建立樓板。需要指定邊界點座標。回傳值會揭露實際採用的樓層與樓板類型。",
+        description: "建立樓板。傳統 points 模式建立水平板；surfaceBatch 可唯讀 inspect 來源實際邊界，或以毫米 XYZ 邊界批次建立坡面板、獨立材質與類型。預設實際試建後回滾；正式替換須 apply=true、dryRun=false 及同一輸入的 previewToken。批次不應包含 CAD 填充內線。",
         inputSchema: {
             type: "object",
             properties: {
                 points: { type: "array", description: "樓板邊界點陣列", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } } } },
                 levelName: { type: "string", minLength: 1, description: "樓層名稱（找不到會退回最低樓層，並在回傳值的 Warning / LevelFellBackToLowest 回報）", default: "Level 1" },
                 floorType: { type: "string", minLength: 1, description: "樓板類型名稱（選填；可用「族群名: 類型名」。指定了卻找不到或重名會報錯，未指定則用專案預設並以 FloorTypeSource 回報）" },
+                surfaceBatch: {
+                    type: "object",
+                    properties: {
+                        mode: { type: "string", enum: ["inspect", "build"], default: "build" },
+                        sourceFloorIds: { type: "array", uniqueItems: true, items: { type: "integer", minimum: 1 }, description: "明確指定被檢查或替換的來源板；正式替換會改變 ID，若刪除會影響標籤等非自有依附元件則整批回滾。" },
+                        batchKey: { type: "string", minLength: 1, maxLength: 100 },
+                        levelId: { type: "integer", minimum: 1 },
+                        phaseId: { type: "integer", minimum: 1 },
+                        dryRun: { type: "boolean", default: true },
+                        apply: { type: "boolean", default: false },
+                        previewToken: { type: "string" },
+                        allowSourceWeakDimensions: { type: "boolean", default: false, description: "明確允許隨來源板一併移除其依附圖中的無視圖自動草圖尺寸 OST_WeakDims；預演會列出 ID。人工尺寸、標籤及其他外部依附元件仍不允許。" },
+                        types: { type: "array", minItems: 1, maxItems: 12, items: {
+                            type: "object", required: ["key", "name", "sourceTypeId", "thicknessMm"], properties: {
+                                key: { type: "string", minLength: 1 },
+                                name: { type: "string", pattern: "^ABBY_" },
+                                sourceTypeId: { type: "integer", minimum: 1 },
+                                thicknessMm: { type: "number", minimum: 2, maximum: 1000 },
+                                color: { type: "array", minItems: 3, maxItems: 3, items: { type: "integer", minimum: 0, maximum: 255 } },
+                                pattern: { type: "string", enum: ["none", "grid", "grate", "solid"] },
+                                spacingMm: { type: "number", minimum: 5 },
+                            },
+                        } },
+                        surfaces: { type: "array", minItems: 1, maxItems: 500, items: {
+                            type: "object", required: ["key", "typeKey", "rings"], properties: {
+                                key: { type: "string", minLength: 1 }, typeKey: { type: "string", minLength: 1 },
+                                rings: { type: "array", minItems: 1, description: "第一環為外框，其餘為孔洞；不重複末點。每點 Z 為絕對板頂高程，單位毫米。", items: {
+                                    type: "array", minItems: 3, maxItems: 3000, items: { type: "object", required: ["x", "y", "z"], properties: {
+                                        x: { type: "number" }, y: { type: "number" }, z: { type: "number" },
+                                    } },
+                                } },
+                            },
+                        } },
+                    },
+                    anyOf: [
+                        { properties: { mode: { const: "inspect" } }, required: ["mode", "sourceFloorIds"] },
+                        { properties: { mode: { const: "build" } }, required: ["batchKey", "levelId", "phaseId", "types", "surfaces"] },
+                    ],
+                },
             },
-            required: ["points"],
+            oneOf: [{ required: ["points"] }, { required: ["surfaceBatch"] }],
         },
     },
     {
@@ -146,6 +185,30 @@ export const wallTools: Tool[] = [
         },
     },
     {
+        name: "join_element_geometry",
+        description: "接合實體重疊的元素（柱切牆、牆與樓板等）。以指定來源類別為中心，與「實體真的相交」的 target 類別元素做幾何接合（JoinGeometry）。只接合實體重疊者（ElementIntersectsElementFilter），不會把只是靠近的元素硬接起來；已接合的配對略過。sourceCuts=true（預設）時確保來源元素切割目標元素（例如柱切牆）。預設 target 為 Walls、Floors、StructuralFraming。常見用法：柱切牆 ＝ sourceCategories: [StructuralColumns, Columns]、targetCategories: [Walls]。dryRun=true（預設）只列出會接合的配對，不改模型。反向操作為 unjoin_element_joins。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                sourceCategory: { type: "string", description: "來源類別名稱（不含 OST_ 前綴，例如 StructuralColumns、Walls）。與 sourceCategories 擇一" },
+                sourceCategories: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "多個來源類別（例如 [\"StructuralColumns\", \"Columns\"]）。與 sourceCategory 擇一",
+                },
+                targetCategories: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "目標類別名稱陣列（選填，預設 Walls、Floors、StructuralFraming）",
+                },
+                elementIds: { type: "array", items: { type: "number" }, description: "要處理的來源 Element ID 列表（選填，預設為來源類別全部）" },
+                viewId: { type: "number", description: "視圖 ID（選填，未給 elementIds 時用來限縮範圍）" },
+                sourceCuts: { type: "boolean", description: "接合後確保來源元素切割目標元素（預設 true）" },
+                dryRun: { type: "boolean", description: "true（預設）只列出會接合的配對；false 才寫入模型" },
+            },
+        },
+    },
+    {
         name: "join_wall_tops",
         description: "將指定樓層的牆，其頂部與上方的樓板、天花板、結構樑做幾何接合 (JoinGeometry)。回傳成功接合/已接合跳過/失敗的統計與各樓層明細。常用於樓層牆體建模後的批次頂接合。",
         inputSchema: {
@@ -165,6 +228,50 @@ export const wallTools: Tool[] = [
                     type: "array",
                     items: { type: "string" },
                     description: "要處理的樓層名稱列表，例如 [\"2F\", \"3F\"]。省略或空陣列代表處理全部樓層。",
+                },
+            },
+        },
+    },
+    {
+        name: "adjust_wall_tops_to_structure",
+        description: "牆頂貼齊梁底或樓板底：沿每道牆取幾個測站往正上方打射線（含連結模型），找最近的結構梁底或樓板底，把牆的「頂部約束＋頂部偏移」改到那個高度（原本有頂部約束就沿用，沒有就取不高於目標的最高樓層）。和 join_wall_tops 不同：join_wall_tops 只做幾何接合、不改牆高；本工具改牆高。牆只有一部分在梁下時取板底並在 Note 提醒，寫入後可再跑 join_wall_tops 讓梁切牆。落在柱內的測站（牆端埋進柱、柱把梁切斷）略過，Hits 標 column、Note 註明個數。已附著（attach）的牆頂、非基本牆不處理。梁板之後移動不會自動跟著，要重跑。dryRun=true（預設）只列出每道牆的目前牆頂、目標牆頂與命中的梁板。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                wallIds: {
+                    type: "array",
+                    items: { type: "number" },
+                    description: "要處理的牆 ElementId。優先於 levelNames；兩者都省略＝目前視圖可見的牆。",
+                },
+                levelNames: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "處理這些樓層（以牆的基準樓層判斷）的全部牆。",
+                },
+                includeLinks: {
+                    type: "boolean",
+                    description: "連結模型裡的梁、樓板也算（結構常在連結檔）。",
+                    default: true,
+                },
+                clearanceMm: {
+                    type: "number",
+                    description: "牆頂距梁底／板底留的縫（mm），例如 20 留填縫。",
+                    default: 0,
+                },
+                minHeightMm: {
+                    type: "number",
+                    description: "距牆底多少以內的命中忽略，避開牆站著的那片樓板（mm）。",
+                    default: 1500,
+                },
+                maxHeightMm: {
+                    type: "number",
+                    description: "往上找多高（mm，從牆底算）。超過就視為上方沒有梁板。",
+                    default: 8000,
+                },
+                dryRun: {
+                    type: "boolean",
+                    description: "true（預設）＝只列出結果，不改牆。確認後以 false 寫入（單一交易）。",
+                    default: true,
                 },
             },
         },

@@ -322,6 +322,26 @@ export const baseTools: Tool[] = [
             properties: {
                 elementId: { type: "number", description: "要移動的元素 ID" },
                 centerBeamTags: { type: "boolean", default: false },
+                rebuildRetainingToTerrain: {
+                    type: "object", description: "明確指定現地壓梁與擋土壁改建為原生梁／輪廓牆，沿原平面讀取現有地形，地形不改。實際試建回滾預演，apply=true、dryRun=false及最新previewToken才整批替換。",
+                    properties: {
+                        toposolidId: { type: "integer" }, capBeamIds: { type: "array", minItems: 1, maxItems: 100, uniqueItems: true, items: { type: "integer" } },
+                        wallId: { type: "integer" }, wallTypeId: { type: "integer" }, referenceLevelId: { type: "integer" },
+                        beamTypeId: { type: "integer", description: "可編輯矩形結構梁類型" }, beamFamilyPath: { type: "string", description: "既有矩形梁RFA唯讀載入，原檔不覆寫" },
+                        restoreMissingEndCaps: { type: "boolean", default: false, description: "經確認端段壓梁遺失時，依同側牆的原平面範圍補回端段；仍僅刪除明確capBeamIds及wallId" },
+                        terrainSampleOffsetMm: { type: "number", default: 0, description: "地表取樣線相對牆中心的垂直平面偏移mm；沿Y牆為X偏移、沿X牆為Y偏移。開挖邊緣可明確指定外側緊鄰地表，梁牆平面位置不改" },
+                        inspectOnly: { type: "boolean", default: false, description: "只回傳現有地表剖線與壓梁分段規劃，不啟動交易、不產生新元件" },
+                        endClipSeedInstanceId: { type: "integer", description: "複製其可編輯一般模型空心族群來產生獨立梁端裁切族群。原族群／元件不覆寫，新空心只裁切新壓梁，地形不參與" },
+                        approvedDefinitionIds: { type: "array", maxItems: 500, uniqueItems: true, items: { type: "integer" }, description: "依DeletionAudit明確核對的原現地族群不透明內部紀錄／參考平面ID；必須無視圖歸屬且位於本次來源刪除閉包。外部標籤、尺寸、模型與參數不允許" },
+                        capStartMm: { type: "number", description: "補回壓梁起點的原始沿線座標mm；不得超出牆端超過一個牆厚" }, capEndMm: { type: "number", description: "補回壓梁終點的原始沿線座標mm" },
+                        widthMm: { type: "number", minimum: 50, maximum: 2000, default: 200 }, topClearanceMm: { type: "number", minimum: 0, maximum: 5000, default: 300 },
+                        capDepthMm: { type: "number", minimum: 100, maximum: 3000, default: 500 }, totalDepthMm: { type: "number", minimum: 200, maximum: 15000, default: 4000 }
+                    }, required: ["toposolidId", "capBeamIds", "wallId", "wallTypeId", "referenceLevelId"]
+                },
+                alignToTerrain: { type: "boolean", default: false, description: "依指定Toposolid地表批次調整明確elementIds的點式族群插入基準高程，只垂直平移，不改平面位置或傾角。地形外、釘選、群組及非樓層宿主跳過。預演會實際試作後整批回滾；正式寫入需apply=true、dryRun=false與最新previewToken。" },
+                toposolidId: { type: "integer", description: "alignToTerrain指定的主文件地形實體ID" },
+                groundOffsetMm: { type: "number", default: 0, description: "族群落地基準高於地表的偏移mm；基礎埋入部分不使用外框底部對齊" },
+                previewToken: { type: "string" },
                 avoidDoorTagOverlap: { type: "boolean", default: false, description: "平面視圖門標籤批次避開可量測門外框及其他標籤外框；需要 viewId/elementIds。保留方向，不讀 TagText；引線、釘選、群組、不明確主體跳過。預設唯讀，apply=true 且 dryRun=false 單一交易寫入並驗證，錯誤回滾。" },
                 avoidBeamTagOverlap: { type: "boolean", default: false, description: "依目前視圖標籤外框微移梁標籤避讓，不讀取 TagText。與 centerBeamTags 互斥。保留無法避讓的項目並回報；只有 dryRun=false 且 apply=true 才套用。" },
                 gapPaperMm: { type: "number", minimum: 0, maximum: 3, default: 0.5, description: "紙面標籤間距 mm" },
@@ -334,7 +354,7 @@ export const baseTools: Tool[] = [
                 dy: { type: "number", description: "Y 軸移動距離 (mm)", default: 0 },
                 dz: { type: "number", description: "Z 軸移動距離 (mm)", default: 0 },
             },
-            anyOf: [{ required: ["elementId"] }, { required: ["centerBeamTags", "viewId", "elementIds"] }, { required: ["avoidBeamTagOverlap", "viewId", "elementIds"] }, { required: ["avoidDoorTagOverlap", "viewId", "elementIds"] }],
+            anyOf: [{ required: ["elementId"] }, { required: ["rebuildRetainingToTerrain"] }, { required: ["alignToTerrain", "toposolidId", "elementIds"] }, { required: ["centerBeamTags", "viewId", "elementIds"] }, { required: ["avoidBeamTagOverlap", "viewId", "elementIds"] }, { required: ["avoidDoorTagOverlap", "viewId", "elementIds"] }],
         },
     },
     {
@@ -397,6 +417,38 @@ export const baseTools: Tool[] = [
                     description: "是否連同各品類的子品類名稱一併回傳 (預設 false，僅回傳子品類數量)。"
                 }
             }
+        }
+    },
+    {
+        name: "set_layout_boundary",
+        description: "設定自動排版的可用範圍：讀取『目前圖紙 (Sheet) 視圖上被選取的細部線 (Detail Lines)』所圍出的矩形範圍並快取，作為後續 auto_layout_sheets 的裝箱邊界。使用前提：使用者需先切換到圖紙視圖、用細部線畫出範圍並選取。圖框 (Titleblock) 會自動沿用此圖紙。回傳邊界在圖紙座標的 MinXMm/MinYMm/MaxXMm/MaxYMm、寬高，以及所屬圖紙的 SheetId/SheetNumber/SheetName。",
+        inputSchema: {
+            type: "object",
+            properties: {},
+            required: []
+        }
+    },
+    {
+        name: "auto_layout_sheets",
+        description: "自動排版出圖：在 set_layout_boundary 設定的範圍內，將指定剖面/視圖以二維裝箱 (MaxRects) 塞入圖紙並自動放置視埠、換頁建立新圖紙。規則：跨圖紙依剖面編號『號段連續』(第一張 1–N、第二張 N+1–M…不跳號)，同一張圖紙內部放寬排列以最大化空間利用率；最後一張填充率過低時自動做末尾平衡。需先呼叫 set_layout_boundary。第一張目標圖紙（來源圖紙）上與邊界相交的既有視埠（視埠框∪標題框）視為已佔用空間，新視圖不會與之重疊，剩餘空間放不下的視圖改放新圖紙；回傳 ExistingViewportsOnSheet 為被視為已佔用的既有視埠數。新圖紙圖號延續來源圖號尾端整數（無則附加 -1，並跳過專案中已存在的圖號），名稱以同一規則遞增；CreatedSheets 每項格式為「圖號 — 名稱 [新增圖紙／現有圖紙]」。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                viewIds: {
+                    type: "array",
+                    items: { type: "number" },
+                    description: "要排版放置的剖面/視圖 Element ID 列表 (會依名稱末尾的剖面編號自動排序)"
+                },
+                rowMarginMm: {
+                    type: "number",
+                    description: "列(垂直)間距 mm，預設 15。調小可讓上下更密"
+                },
+                colMarginMm: {
+                    type: "number",
+                    description: "欄(水平)間距 mm，預設 10。調小可讓左右更密"
+                }
+            },
+            required: ["viewIds"]
         }
     }
 ];

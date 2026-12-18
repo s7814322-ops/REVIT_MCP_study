@@ -13,6 +13,7 @@ namespace RevitMCP.Core
                 return requested;
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "AbbyMCP", "tools", "python", "python.exe");
+            if (!File.Exists(path)) path = Path.Combine(Path.GetDirectoryName(path), "Scripts", "python.exe");
             return File.Exists(path) ? path : (string.IsNullOrWhiteSpace(requested) ? "python" : requested);
         }
     }

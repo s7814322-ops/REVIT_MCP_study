@@ -6,6 +6,30 @@ import { Tool } from "@modelcontextprotocol/sdk/types.js";
 
 export const roomTools: Tool[] = [
     {
+        name: "create_rooms_from_cad",
+        description: "依目前樓層平面 CAD 精確文字圖層批次建立房間。先 inspect 讀房名／房號與座標，再提供 assignments 預覽，最後用 previewToken 正式建立。利用目前視圖階段的 Revit 封閉區域；無邊界、文字跨區或配對不明、既有房間與重複房號跳過。預覽會建立暫存房間後回滾；不補牆、不新增分隔線、不改既有房間或視圖階段。",
+        inputSchema: {
+            type: "object", additionalProperties: false,
+            properties: {
+                mode: { type: "string", enum: ["inspect", "preview", "apply"], default: "inspect" },
+                importInstanceUniqueId: { type: "string", description: "目前視圖只有一份連結 CAD 時可省略" },
+                textLayerName: { type: "string", default: "A-ANNO-ROOM", minLength: 1 },
+                cadUnits: { type: "string", enum: ["auto", "mm", "cm", "m"], default: "auto" },
+                pythonExecutable: { type: "string", default: "python" },
+                assignments: {
+                    type: "array", minItems: 1, maxItems: 1000,
+                    description: "依 inspect 原文明確配對；同一房間的房名及房號文字索引都要列入，不可跨房間共用文字。無法辨識者不要猜測。",
+                    items: { type: "object", additionalProperties: false, required: ["name", "number", "labelIndices"], properties: {
+                        name: { type: "string", minLength: 1 }, number: { type: "string", minLength: 1 },
+                        labelIndices: { type: "array", minItems: 1, uniqueItems: true, items: { type: "integer", minimum: 0 } },
+                    } },
+                },
+                previewToken: { type: "string", description: "preview 回傳的 token；來源／配對／邊界變更後需重新預覽" },
+                dryRun: { type: "boolean", default: true }, apply: { type: "boolean", default: false },
+            },
+        },
+    },
+    {
         name: "get_room_info",
         description: "取得房間詳細資訊，包含中心點座標和邊界範圍。",
         inputSchema: {

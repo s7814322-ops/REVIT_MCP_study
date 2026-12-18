@@ -13,6 +13,9 @@ foreach($year in @('2024','2025','2026')){
  $loader=Join-Path $repo ('MCP\bin\Release.R'+$year.Substring(2)+'\runtimes\win-x64\native\WebView2Loader.dll')
  if(!(Test-Path -LiteralPath $loader)){throw "Missing WebView2 x64 native loader for $year"}
  Copy-Item -LiteralPath $loader -Destination (Join-Path $stage "addin\$year\WebView2Loader.dll")
+ foreach($worker in @('ezdxf_worker.py','dwg_audit_worker.py','size_table_worker.py')){
+  Copy-Item -LiteralPath (Join-Path $repo "bridge\python\skills\$worker") -Destination (Join-Path $stage "addin\$year\$worker")
+ }
 }
 New-Item -ItemType Directory -Path (Join-Path $stage 'server')|Out-Null
 foreach($name in @('build','package.json','package-lock.json')){Copy-Item -LiteralPath (Join-Path $repo "MCP-Server\$name") -Destination (Join-Path $stage 'server') -Recurse}

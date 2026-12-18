@@ -10,11 +10,11 @@ namespace RevitMCP.Core
   internal readonly Document Doc;internal readonly View Front,Plan;
   internal readonly ReferencePlane X0,Y0,Z0;
   private readonly Dictionary<long,double> positions=new Dictionary<long,double>();
-  internal SharedGateGeometry(Document d)
+  internal SharedGateGeometry(Document d,string prefix="")
   {
    Doc=d;Front=new FilteredElementCollector(d).OfClass(typeof(View)).Cast<View>().First(v=>!v.IsTemplate&&v.ViewType==ViewType.Elevation&&Math.Abs(v.ViewDirection.Y)>.99);
    Plan=new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<View>().First(v=>!v.IsTemplate&&Math.Abs(v.ViewDirection.Z)>.99);
-   X0=Raw(0,0,"定位X");Y0=Raw(1,0,"定位Y");Z0=Raw(2,0,"定位Z");X0.Pinned=Y0.Pinned=Z0.Pinned=true;
+   X0=Raw(0,0,prefix+"定位X");Y0=Raw(1,0,prefix+"定位Y");Z0=Raw(2,0,prefix+"定位Z");X0.Pinned=Y0.Pinned=Z0.Pinned=true;
   }
   internal FamilyParameter Input(string name,double mm,string formula=null,bool instance=false)
   {var p=Doc.FamilyManager.AddParameter(name,GroupTypeId.Geometry,SpecTypeId.Length,instance);if(formula==null)Doc.FamilyManager.Set(p,mm/304.8);else Doc.FamilyManager.SetFormula(p,formula);return p;}

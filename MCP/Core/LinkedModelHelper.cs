@@ -180,6 +180,10 @@ namespace RevitMCP.Core
 
             switch (geometryType.ToLowerInvariant())
             {
+                case "floorprojection":
+                    if (linkInstanceId.HasValue && linkInstanceId.Value != 0)
+                        throw new ArgumentException("floorprojection requires a ceiling in the active document.");
+                    return CeilingFloorProjection.Read(doc, element);
                 case "centerline":
                     result["Centerline"] = ExtractCenterline(element, linkTransform);
                     break;

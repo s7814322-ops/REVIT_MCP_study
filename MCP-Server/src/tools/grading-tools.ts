@@ -8,6 +8,16 @@ export const gradingTools: Tool[] = [
         inputSchema: {
             type: "object", additionalProperties: false,
             properties: {
+                sectionProfile: {
+                    type: "object", additionalProperties: false,
+                    description: "依指定剖面方向，以分段直線控制點修改整片既有地形。相同軸向位置採相同高程，兩端範圍外延續端點高度；保留XY邊界與可辨識Abby開挖。預演實際試作後回滾，正式寫入需apply=true、dryRun=false與最新previewToken。elevationMm相對levelId，非絕對測量高程。",
+                    properties: {
+                        toposolidId: { type: "integer", minimum: 1 },
+                        viewId: { type: "integer", minimum: 1 },
+                        axis: { type: "string", enum: ["X", "Y"] },
+                        points: { type: "array", minItems: 2, maxItems: 32, items: { type: "object", additionalProperties: false, properties: { coordinateMm: { type: "number" }, elevationMm: { type: "number" } }, required: ["coordinateMm", "elevationMm"] } }
+                    }, required: ["toposolidId", "viewId", "axis", "points"]
+                },
                 spotElevationUpdate: {
                     type: "object", additionalProperties: false,
                     description: "以 ASCII DXF 的 INSERT/ATTRIB 測點補充既有地形；排除半形或全形括號值，保留既有等高線頂點與開挖關係，預覽列出邊界外及衝突點。",
@@ -43,7 +53,8 @@ export const gradingTools: Tool[] = [
                 apply: { type: "boolean", default: false },
                 previewToken: { type: "string" }
             },
-            required: ["cadId", "levelId"]
+            required: ["levelId"],
+            anyOf: [{ required: ["cadId"] }, { required: ["sectionProfile"] }]
         }
     },
     {

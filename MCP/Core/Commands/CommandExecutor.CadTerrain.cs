@@ -75,6 +75,7 @@ namespace RevitMCP.Core
 
         private object CreateToposolidFromCad(JObject p)
         {
+            if (p["sectionProfile"] is JObject profile) return UpdateTerrainSectionProfile(p, profile);
             if (p["spotElevationUpdate"] is JObject spots) return UpdateTerrainSpots(p, spots);
             if (p["excavation"] is JObject excavation) return ExcavateCadTerrain(p, excavation);
             var doc = _uiApp.ActiveUIDocument.Document;

@@ -35,6 +35,8 @@ namespace RevitMCP.Core {
    return (long)p[key];
   }
   private object CreateFloorsFromFramingRegions(JObject args) {
+   if(args["baffleAssembly"]!=null)return CreateBaffleAssembly(args);
+   if(args["ceilingId"]!=null)return CreateCeilingRegions(args);
    var doc=_uiApp.ActiveUIDocument.Document;
    if(doc.IsFamilyDocument)throw new ArgumentException("A project document is required.");
    var view=doc.ActiveView as ViewPlan ?? throw new ArgumentException("A plan view is required.");

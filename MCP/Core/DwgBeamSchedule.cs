@@ -196,13 +196,15 @@ namespace RevitMCP.Core {
   }
   internal static JArray ReadFloorScheduleLabels(Document doc, ImportInstance cad, string layer, double mmPerUnit, string python) =>
    new JArray(ReadScheduleLabels(doc,cad,layer,mmPerUnit,python).Select(l=>new JObject {["Text"]=l.Text,["Xmm"]=l.X*304.8,["Ymm"]=l.Y*304.8}));
+  internal static JArray ReadRoomLabels(Document doc, ImportInstance cad, string layer, double mmPerUnit, string python) =>
+   new JArray(ReadScheduleLabels(doc,cad,layer,mmPerUnit,python,roomText:true).Select(l=>new JObject {["Text"]=l.Text,["Xmm"]=l.X*304.8,["Ymm"]=l.Y*304.8}));
   private static List<LabelData> ReadScheduleLabels(Document doc,ImportInstance cad,string layer,double mmPerUnit,string python,
-    View elevationView=null,List<Line> modelLines=null,string controlLayer=null) {
+    View elevationView=null,List<Line> modelLines=null,string controlLayer=null,bool roomText=false) {
    string file=GetCadFilePath(doc,cad)??throw new InvalidOperationException("Linked CAD file unavailable.");
    string worker=FindWorkerScript()??throw new InvalidOperationException("CAD reader unavailable.");
    if(new[]{file,worker,layer}.Any(s=>s.Contains("\"")||s.EndsWith("\\")))throw new ArgumentException("Unsupported CAD argument.");
    if(controlLayer!=null&&(controlLayer.Contains("\"")||controlLayer.EndsWith("\\")))throw new ArgumentException("Unsupported control layer argument.");
-   var psi=new ProcessStartInfo(AbbyEnvironment.ResolvePython(python),"\""+worker+"\" \""+file+"\" \""+layer+"\""+(controlLayer==null?"":" \""+controlLayer+"\"")){
+   var psi=new ProcessStartInfo(AbbyEnvironment.ResolvePython(python),"\""+worker+"\" \""+file+"\" \""+layer+"\""+(controlLayer==null?"":" \""+controlLayer+"\"")+(roomText?" --room-text":"")){
     UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
    string odaRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"ODA");
    if(Directory.Exists(odaRoot))psi.EnvironmentVariables["PATH"]=string.Join(";",Directory.GetDirectories(odaRoot)

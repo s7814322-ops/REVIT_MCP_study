@@ -26,6 +26,10 @@ namespace RevitMCP.Core
         {
             if (parameters["replaceGreenFence"] is JObject replacement)
                 return ReplaceSelectedGreenFence(parameters,replacement);
+            if (parameters["familyPreviews"] is JObject previews)
+                return ExportLibraryFamilyPreviews(parameters, previews);
+            if (parameters["doubleEscalator"] is JObject escalator)
+                return ExportDoubleEscalator(parameters, escalator);
             if (parameters["familyConstraints"] is JObject constraints)
                 return ExportConstrainedFamily(parameters, constraints);
             if (parameters["constructionFence"] is JObject fence)

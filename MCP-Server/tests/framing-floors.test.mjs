@@ -7,7 +7,11 @@ test("framing floors expose type selection and safe preview defaults",()=>{
  try {for(const p of ["full","structural"]){
  process.env.MCP_PROFILE=p;const all=registerRevitTools();
  const t=all.filter(t=>t.name==="create_floors_from_framing_regions");assert.equal(t.length,1);
- assert.deepEqual(t[0].inputSchema.required,["levelId","floorTypeId"]);
+ assert.deepEqual(t[0].inputSchema.anyOf, [
+   {required:["levelId","floorTypeId"]},
+   {required:["ceilingId","ceilingFloorIds"]},
+   {required:["ceilingId","baffleAssembly"]},
+ ]);
  assert.equal(t[0].inputSchema.properties.dryRun.default,true);
  assert.equal(t[0].inputSchema.properties.apply.default,false);
  assert.equal(t[0].annotations.readOnlyHint,false);
