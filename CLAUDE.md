@@ -8,6 +8,12 @@ AI-only operating instructions belong here and should be written in English to a
 
 ## Publishing families to the Abby component library
 
+Name door and window RFA files by their description. Omit door and window schedule marks such as D36 from both working and published filenames.
+
+For families that use voids to create host openings, enable "Cut with Voids When Loaded" in Family Category and Parameters when the category supports it. If automatic cutting on placement is requested, place the family on a representative host and verify the actual opening dimensions before reporting success.
+
+When publishing a family, also publish its preview image and interactive 3D previews for its family types. Verify that the library entry for the final RFA filename and content hash resolves to a readable image and nonempty 3D geometry before reporting completion.
+
 Generate, edit, save and flex-test families in a working folder outside every library source folder, including when using export_families. Close each verified family before publishing. In a source checkout use scripts/Publish-AbbyLibraryFamily.ps1. On an installed workstation dot-source "$env:LOCALAPPDATA\AbbyMCP\LibraryUpdate.ps1" and invoke Publish-AbbyLibraryFamily -SourceFile <final-rfa> -LibraryFolder <category-folder>. Use -Replace only for an explicitly requested update. Never save directly in a library folder or bulk-copy a working directory into it.
 
 ## Project Overview

@@ -150,7 +150,8 @@ namespace RevitMCP
                 panel.AddItem(agentButtonData);
 
 
-                FamilyLibrary.LibraryRibbon.Initialize(application);
+                try { FamilyLibrary.LibraryRibbon.Initialize(application); }
+                catch (Exception ex) { Logger.Error("元件庫功能區初始化失敗: " + ex.Message); }
 
                 // 初始化 ExternalEventManager (必須在 UI 執行緒建立)
                 _ = ExternalEventManager.Instance;
@@ -273,7 +274,8 @@ namespace RevitMCP
                     Logger.Error($"OnShutdown 關閉 AI 助手失敗: {ex.Message}");
                 }
 
-                FamilyLibrary.LibraryRibbon.Shutdown();
+                try { FamilyLibrary.LibraryRibbon.Shutdown(); }
+                catch (Exception ex) { Logger.Error("元件庫關閉失敗: " + ex.Message); }
                 EmergencyStopSocket();
                 return Result.Succeeded;
             }
