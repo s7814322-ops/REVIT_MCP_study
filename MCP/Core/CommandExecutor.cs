@@ -1159,6 +1159,9 @@ namespace RevitMCP.Core
                     case "batch_modify_elements":
                         result = BatchModifyElements(parameters);
                         break;
+                    case "check_ramp_clear_height":
+                        result = CheckRampClearHeight(parameters);
+                        break;
                     case "check_beam_clear_height":
                         result = CheckBeamClearHeight(parameters);
                         break;

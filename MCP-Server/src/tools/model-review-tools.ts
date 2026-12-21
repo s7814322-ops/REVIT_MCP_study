@@ -115,6 +115,19 @@ export const modelReviewTools: Tool[] = [
         },
     },
     {
+        name: "check_ramp_clear_height",
+        title: "車道板最小垂直淨高",
+        description: "選取主模型一支梁與一片車道樓板，計算梁底至板頂的最小垂直淨高及兩端座標（mm）。曲面採三角網格近似。預設在正投影 3D、剖面或立面以雙箭頭指向梁底和板頂，淨高（cm）置中。僅建立視圖註釋，不新增模型實體。模型變更後需重測。負值表示板頂高於梁底。",
+        inputSchema: {
+            type: "object",
+            properties: {
+                createMarker: { type: "boolean", default: true, description: "建立雙箭頭尺寸線樣式的視圖註釋。annotationIds 依序為數值、梁底箭頭、板頂箭頭。false 僅量測。無法標註時回傳 annotationWarning。" },
+                requiredClearHeightMm: { type: "number", minimum: 0, description: "選填設計要求淨高（mm）" },
+            },
+            additionalProperties: false,
+        },
+    },
+    {
         name: "check_beam_clear_height",
         title: "梁下淨高檢討",
         description:
@@ -179,11 +192,11 @@ export const modelReviewTools: Tool[] = [
     {
         name: "clear_review_markers",
         title: "清除檢討標記",
-        description: "清除 check_beam_clear_height / check_mep_spacing 放置的檢討標記（只刪除本工具建立的標記）。",
+        description: "清除梁下、車道板淨高或管線間距檢討標記（只刪除本工具建立的標記）。",
         inputSchema: {
             type: "object",
             properties: {
-                checkName: { type: "string", enum: ["beam_clear_height", "mep_spacing"], description: "只清除某一種檢討的標記（省略 = 全部）" },
+                checkName: { type: "string", enum: ["beam_clear_height", "ramp_clear_height", "mep_spacing"], description: "只清除某一種檢討的標記（省略 = 全部）" },
             },
         },
     },

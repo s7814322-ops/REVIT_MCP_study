@@ -213,7 +213,7 @@ namespace RevitMCP.Core
             return cats;
         }
 
-        /// <summary>清除 check_beam_clear_height / check_mep_spacing 放的檢討標記（只動 ApplicationId = RevitMCP.Review 的 DirectShape）。</summary>
+        /// <summary>清除工具建立的檢討標記及帶有來源識別的車道淨高文字。</summary>
         private object ClearReviewMarkers(JObject parameters)
         {
             Document doc = _uiApp.ActiveUIDocument?.Document ?? throw new Exception("目前沒有開啟的專案");
@@ -221,6 +221,8 @@ namespace RevitMCP.Core
             var ids = new FilteredElementCollector(doc).OfClass(typeof(DirectShape)).Cast<DirectShape>()
                 .Where(d => d.ApplicationId == ReviewUtil.MarkerAppId && (string.IsNullOrEmpty(check) || d.ApplicationDataId == check))
                 .Select(d => d.Id).ToList();
+            if (string.IsNullOrEmpty(check) || check == "ramp_clear_height")
+                ids.AddRange(RampNoteIds(doc));
             if (ids.Count == 0) return new { removed = 0, message = "沒有檢討標記可清除" };
             using (var t = new Transaction(doc, "AI: 清除檢討標記"))
             {
